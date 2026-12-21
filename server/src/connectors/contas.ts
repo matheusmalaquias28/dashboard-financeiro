@@ -1,7 +1,8 @@
 /**
- * Contas a pagar e a receber lançadas à mão no painel "Fluxo de caixa" (salários, aluguel, impostos,
- * faturas de cartão etc.). Lidas ao vivo pela API dele (GET <FLUXO_CAIXA_URL>/api/estado, cabeçalho
- * x-senha = FLUXO_CAIXA_SENHA): nenhum dado fica no código.
+ * Contas a pagar e a receber (salários, aluguel, impostos, faturas de cartão etc.), importadas uma vez
+ * do painel "Fluxo de caixa" para a tabela dashboard_financeiro.contas
+ * (supabase/migrations/20261221000000_contas.sql). O painel só lê do próprio banco: não há conexão com
+ * o Fluxo de caixa e nenhum dado fica no código.
  *
  * Duplicidades (fica só um registro de cada movimentação):
  *   1. dentro do próprio Fluxo de caixa: mesmo id, ou mesmo tipo + descrição + vencimento + valor;
@@ -10,10 +11,9 @@
  *   3. contra as outras fontes (ver dedupeContas em connectors/index.ts): se um banco já trouxe
  *      a mesma movimentação (mesmo sentido, mesmo valor, datas a até 3 dias), vale a do banco.
  */
-import { config } from '../config.js';
-import { remember } from '../store.js';
+import { createStore } from '../store.js';
 import type { Connector, SourceData, Transaction, Window } from '../types.js';
-import { fetchJson, HttpError, round2, today } from '../util.js';
+import { round2, today } from '../util.js';
 
 export interface FluxoItem {
   id: string;
@@ -29,12 +29,11 @@ export interface FluxoItem {
   pago: string;
   /** conta recorrente (repete todo mês) */
   rec: boolean;
+  /** quando foi importada (ISO) */
+  importedAt?: string;
 }
 
-interface FluxoEstado {
-  rev?: number;
-  state?: { items?: FluxoItem[] };
-}
+export const contasStore = createStore<FluxoItem>('contas');
 
 const norm = (s: string) =>
   (s ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -73,17 +72,6 @@ export function toTransaction(i: FluxoItem, now: string): Transaction {
   };
 }
 
-/** Lê o Fluxo de caixa (guardado 5 min para não consultar a cada abertura do painel) */
-function fetchItems(): Promise<{ items: FluxoItem[]; rev: number | null; fetchedAt: string }> {
-  const { url, senha } = config.fluxoCaixa;
-  return remember('contas:fluxo-de-caixa', 300, async () => {
-    const raw = await fetchJson<FluxoEstado>(`${url}/api/estado`, { headers: { 'x-senha': senha }, cache: 'no-store', timeoutMs: 15_000 });
-    const items = raw?.state?.items;
-    if (!Array.isArray(items)) throw new Error('resposta sem a lista de contas');
-    return { items, rev: raw.rev ?? null, fetchedAt: new Date().toISOString() };
-  });
-}
-
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
 export const contas: Connector = {
@@ -91,27 +79,25 @@ export const contas: Connector = {
 
   async load(window: Window): Promise<SourceData> {
     const base = { id: 'contas' as const, name: 'Contas', role: 'Contas a pagar e receber · Fluxo de caixa', balance: null, balanceUpdatedAt: null, realtime: false };
-    if (!config.fluxoCaixa.url || !config.fluxoCaixa.senha) {
+    let stored: FluxoItem[];
+    try {
+      stored = await contasStore.all();
+    } catch (err) {
+      return { status: { ...base, state: 'error', message: `Falha ao ler as contas: ${(err as Error).message}` }, transactions: [], subscriptions: [] };
+    }
+    if (stored.length === 0) {
       return {
         status: {
-          ...base, state: 'pending_access', message: 'Configure FLUXO_CAIXA_URL e FLUXO_CAIXA_SENHA',
-          nextSteps: ['FLUXO_CAIXA_URL = endereço do painel Fluxo de caixa', 'FLUXO_CAIXA_SENHA = senha de acesso dele', 'No .env e nas variáveis de ambiente da Vercel'],
+          ...base, state: 'pending_access', message: 'Nenhuma conta importada ainda',
+          nextSteps: ['Rodar supabase/migrations/20261221000000_contas.sql no SQL Editor', 'Importar as contas do Fluxo de caixa para a tabela dashboard_financeiro.contas'],
         },
         transactions: [],
         subscriptions: [],
       };
     }
 
-    let fetched: Awaited<ReturnType<typeof fetchItems>>;
-    try {
-      fetched = await fetchItems();
-    } catch (err) {
-      const message = err instanceof HttpError && err.status === 401 ? 'Senha recusada: confira FLUXO_CAIXA_SENHA' : `Falha ao ler o Fluxo de caixa: ${(err as Error).message}`;
-      return { status: { ...base, state: 'error', message }, transactions: [], subscriptions: [] };
-    }
-
     const now = today();
-    const { items, repeated } = uniqueItems(fetched.items);
+    const { items, repeated } = uniqueItems(stored);
     const resumos = items.filter(isResumoDeRecebimentos);
     const transactions = items
       .filter((i) => !isResumoDeRecebimentos(i))
@@ -121,6 +107,7 @@ export const contas: Connector = {
         return d >= window.from && d <= window.to;
       });
 
+    const importedAt = stored.reduce<string | undefined>((acc, i) => (i.importedAt && (!acc || i.importedAt > acc) ? i.importedAt : acc), undefined);
     const notes = [
       repeated > 0 && `${repeated} repetido(s) no Fluxo de caixa ignorado(s)`,
       resumos.length > 0 && `${resumos.length} resumo(s) "Recebido até" fora (os recebimentos já vêm do Asaas/InfinitePay)`,
@@ -130,7 +117,7 @@ export const contas: Connector = {
       status: {
         ...base,
         state: 'connected',
-        message: `${transactions.length} lançamentos · lido em ${fmt(fetched.fetchedAt)}${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
+        message: `${transactions.length} lançamentos${importedAt ? ` · importados em ${fmt(importedAt)}` : ''}${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
       },
       transactions,
       subscriptions: [],

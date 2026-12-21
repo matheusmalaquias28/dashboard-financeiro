@@ -79,6 +79,7 @@ const TABLES: Record<string, string> = {
   'webhook-log': 'webhook_log',
   'gmail-accounts': 'gmail_accounts',
   'gmail-messages': 'gmail_messages',
+  contas: 'contas',
 };
 
 class SupabaseStore<T extends { id: string }> implements Store<T> {

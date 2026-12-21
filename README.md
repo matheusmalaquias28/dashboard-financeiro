@@ -78,11 +78,10 @@ Portal do desenvolvedor: developers.sicoob.com.br. É preciso cadastrar a aplica
 ### Cresol ⏳ solicitar dados de API ao gerente
 Peça ao gerente a documentação e as credenciais de saldo e extrato. Mesmo modelo de implementação.
 
-### Contas (Fluxo de caixa) ✅ ao vivo
-Contas a pagar e a receber lançadas à mão no painel **Fluxo de caixa** (salários, aluguel, impostos, faturas de cartão etc.), lidas ao vivo pela API dele e guardadas 5 min em cache. Aparecem como a fonte **Contas**: pagas entram em Despesas e no calendário de saídas; em aberto aparecem nas movimentações como "A vencer" ou "Vencido". Nenhum dado fica no código.
+### Contas (Fluxo de caixa) ✅ importado
+Contas a pagar e a receber (salários, aluguel, impostos, faturas de cartão etc.) importadas uma vez do painel **Fluxo de caixa** para a tabela `contas` do Supabase. O painel só lê do próprio banco: não há conexão com o Fluxo de caixa nem dados no código. Aparecem como a fonte **Contas**: pagas entram em Despesas e no calendário de saídas; em aberto aparecem nas movimentações como "A vencer" ou "Vencido".
 
-1. No `.env` (e na Vercel): `FLUXO_CAIXA_URL` (endereço do painel) e `FLUXO_CAIXA_SENHA` (senha de acesso dele).
-2. Sem as duas, a fonte aparece como "aguardando acesso" no painel **Integrações**.
+Para criar a tabela (uma vez): rode `supabase/migrations/20261221000000_contas.sql` no SQL Editor. Cada linha guarda o lançamento como veio da origem (`id`, `tipo` pagar/receber, `desc`, `cat`, `valor`, `venc`, `done`, `pago`, `rec`); importar de novo o mesmo `id` substitui a linha.
 
 Cada movimentação aparece uma vez só:
 
@@ -90,7 +89,7 @@ Cada movimentação aparece uma vez só:
 - **"Recebido até DD/MM"** (total de recebimentos) não entra: o Asaas e a InfinitePay já trazem esses recebimentos um a um.
 - **Contra os bancos:** se outra fonte já tem a mesma movimentação (mesmo sentido, mesmo valor, datas a até 3 dias), fica a do banco. Cada lançamento do banco cobre no máximo uma conta.
 
-O saldo inicial do mês, a previsão e a meta de vendas do Fluxo de caixa não têm lugar neste painel e não são lidos.
+O saldo inicial do mês, a previsão e a meta de vendas do Fluxo de caixa não têm lugar neste painel e não foram importados.
 
 ## Acesso (Supabase Auth + RLS)
 
@@ -220,10 +219,11 @@ Tudo que o painel precisa guardar fica no Postgres do Supabase, no schema própr
 | `members` | quem pode entrar no painel e com qual papel (admin/seller) |
 | `gmail_accounts` | conta do Gmail conectada (token criptografado, só o servidor acessa) |
 | `gmail_messages` | e-mails lidos e a análise de cada um (categoria, valores, suspeita, status) |
+| `contas` | contas a pagar e receber importadas do Fluxo de caixa (só o servidor acessa) |
 
 Para criar (uma vez):
 
-1. Supabase > **SQL Editor** > cole e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261022000000_dashboard_financeiro.sql`, `20261022010000_colaboradores.sql`, `20261022020000_auth_rls.sql` e `20261022030000_gmail.sql`).
+1. Supabase > **SQL Editor** > cole e rode, nesta ordem, os arquivos de `supabase/migrations/` (`20261022000000_dashboard_financeiro.sql`, `20261022010000_colaboradores.sql`, `20261022020000_auth_rls.sql`, `20261022030000_gmail.sql` e `20261221000000_contas.sql`).
 2. Supabase > **Project Settings > Data API > Exposed schemas** > adicione `dashboard_financeiro` > salvar.
 3. No `.env` (e na Vercel): `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` (ou os nomes `NEXT_PUBLIC_*` do outro projeto).
 
