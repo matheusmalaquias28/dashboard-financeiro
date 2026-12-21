@@ -32,8 +32,11 @@
   --series-3: #b26e05;
   --series-4: #0b8a79;
   --series-5: #2f6fdc;
+  --series-6: #5f6b7a;
   --series-in: #65a30d;
-  --series-out: #d0357d;
+  --series-out: #dc2626;
+  /* texto de valores de saída/despesa */
+  --out-ink: #c81e1e;
   --series-prev: #c9c9c4;
 
   --good: #16a34a;
@@ -44,11 +47,11 @@
   --critical-ink: #be123c;
 
   --heat-0: #f2f2ef;
-  --heat-1: #fbd5e5;
-  --heat-2: #f5a3c6;
-  --heat-3: #ea6aa2;
-  --heat-4: #d0357d;
-  --heat-5: #9d1b58;
+  --heat-1: #fee2e2;
+  --heat-2: #fca5a5;
+  --heat-3: #f05252;
+  --heat-4: #dc2626;
+  --heat-5: #991b1b;
 }
 
 .dark {
@@ -75,8 +78,10 @@
   --series-3: #cc7f08;
   --series-4: #0f9e8b;
   --series-5: #3b82f6;
+  --series-6: #9aa7b8;
   --series-in: #b8ec2e;
-  --series-out: #e0408a;
+  --series-out: #ef4444;
+  --out-ink: #f87171;
   --series-prev: #3a3a3a;
 
   --good: #b8ec2e;
@@ -85,11 +90,11 @@
   --critical-ink: #fb7185;
 
   --heat-0: #141414;
-  --heat-1: #2a0f1d;
-  --heat-2: #4d1430;
-  --heat-3: #7d1d4b;
-  --heat-4: #b52d6c;
-  --heat-5: #f0509a;
+  --heat-1: #2b0f0f;
+  --heat-2: #4f1414;
+  --heat-3: #7f1d1d;
+  --heat-4: #b91c1c;
+  --heat-5: #ef4444;
 }
 
 @theme inline {
@@ -111,6 +116,7 @@
   --color-warning: var(--warning);
   --color-critical: var(--critical);
   --color-critical-ink: var(--critical-ink);
+  --color-out-ink: var(--out-ink);
   --font-sans: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 

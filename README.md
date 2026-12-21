@@ -78,6 +78,20 @@ Portal do desenvolvedor: developers.sicoob.com.br. É preciso cadastrar a aplica
 ### Cresol ⏳ solicitar dados de API ao gerente
 Peça ao gerente a documentação e as credenciais de saldo e extrato. Mesmo modelo de implementação.
 
+### Contas (Fluxo de caixa) ✅ ao vivo
+Contas a pagar e a receber lançadas à mão no painel **Fluxo de caixa** (salários, aluguel, impostos, faturas de cartão etc.), lidas ao vivo pela API dele e guardadas 5 min em cache. Aparecem como a fonte **Contas**: pagas entram em Despesas e no calendário de saídas; em aberto aparecem nas movimentações como "A vencer" ou "Vencido". Nenhum dado fica no código.
+
+1. No `.env` (e na Vercel): `FLUXO_CAIXA_URL` (endereço do painel) e `FLUXO_CAIXA_SENHA` (senha de acesso dele).
+2. Sem as duas, a fonte aparece como "aguardando acesso" no painel **Integrações**.
+
+Cada movimentação aparece uma vez só:
+
+- **Dentro do Fluxo de caixa:** mesmo id, ou mesmo tipo + descrição + vencimento + valor, conta uma vez (fica a versão paga).
+- **"Recebido até DD/MM"** (total de recebimentos) não entra: o Asaas e a InfinitePay já trazem esses recebimentos um a um.
+- **Contra os bancos:** se outra fonte já tem a mesma movimentação (mesmo sentido, mesmo valor, datas a até 3 dias), fica a do banco. Cada lançamento do banco cobre no máximo uma conta.
+
+O saldo inicial do mês, a previsão e a meta de vendas do Fluxo de caixa não têm lugar neste painel e não são lidos.
+
 ## Acesso (Supabase Auth + RLS)
 
 O login é com **e-mail e senha do Supabase Auth**. O painel não tem cadastro: as contas são criadas só no Supabase.
@@ -146,6 +160,10 @@ Aba **Colaboradores** (só administrador): nome, cargo e remuneração **fixa + 
 - **Formato:** um colaborador, uma lista, ou `{ "competencia": "AAAA-MM", "colaboradores": [...] }`. Campos em português ou inglês: `nome`/`name`, `fixo`/`salario`/`fixed`, `variavel`/`comissao`/`bonus`/`variable`, e opcionais `id`, `cargo`, `setor`, `email`, `ativo`, `competencia` (sem ela, vale o mês atual). Valores como `3500.5` ou `"R$ 3.500,50"`.
 - **Resposta:** `200` com quantos foram aceitos e os erros por item; `400` se nenhum item for válido; `500` em falha temporária (a origem pode reenviar). Reenviar a mesma competência substitui os valores.
 - Cada envio fica registrado (`webhook_log`) com o conteúdo bruto, e o card **Integração** da aba mostra o último recebimento.
+
+Além de fixo e variável, o webhook guarda (quando vierem) a situação (`status`/`situacao`, ex.: "Aviso Prévio"), o gênero (`genero`), a admissão (`entrada`/`admissao`, `DD/MM/AAAA`) e o aniversário (`aniversario`/`data_nascimento`). O tempo de casa é calculado a partir da admissão. Um envio que não traga esses campos mantém os que já estavam gravados.
+
+**Sem duplicar:** se a mesma pessoa estiver em dois cadastros (ex.: lançada à parte antes de a plataforma enviá-la, ou com o nome escrito de outro jeito, como "Ana Souza" e "Ana de Souza Lima"), a aba mostra uma só: valem o nome e os valores do webhook, e o outro cadastro só completa o que faltar. Fixo não informado aparece como "—" e fica fora das médias.
 
 Exemplo:
 
@@ -267,7 +285,7 @@ server/src/
   collaborators.ts      colaboradores: webhook tolerante e API da aba
   gmail/                agente de e-mails: OAuth Google, leitura, análise com IA, etiquetas
   store.ts              banco (Supabase): vendas, cobranças, configuração, cache e versão
-  connectors/           um arquivo por fonte (asaas, infinitepay, inter, pending, demo)
+  connectors/           um arquivo por fonte (asaas, infinitepay, inter, contas, pending, demo)
   routes/webhooks.ts    webhooks Asaas e InfinitePay
 web/src/
   lib/metrics.ts        todos os cálculos (KPIs, projeção, séries)

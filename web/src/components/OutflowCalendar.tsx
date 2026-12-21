@@ -67,7 +67,7 @@ export function OutflowCalendar({ days, label, today, withTransfers, onToggleTra
           <div className="max-h-[320px] overflow-auto md:col-span-2">
             <DataTable
               head={['Dia', 'Saídas', 'Entradas', 'Lançamentos']}
-              rows={outDays.map((d) => [fmtDate(d.date, 'dd/MM (EEE)'), money(d.saidas), money(d.entradas), String(d.items.length)])}
+              rows={outDays.map((d) => [fmtDate(d.date, 'dd/MM (EEE)'), <span className="text-out-ink">{money(d.saidas)}</span>, money(d.entradas), String(d.items.length)])}
             />
           </div>
         ) : (
@@ -144,7 +144,7 @@ export function OutflowCalendar({ days, label, today, withTransfers, onToggleTra
               {detail && detail.saidas > 0 ? (
                 <>
                   <div className="text-[12px] text-muted">{fmtDate(detail.date, "EEEE, dd 'de' MMMM")}</div>
-                  <div className="tabular mt-0.5 text-[20px] font-semibold text-ink">{money(detail.saidas)}</div>
+                  <div className="tabular mt-0.5 text-[20px] font-semibold text-out-ink">{money(detail.saidas)}</div>
                   <div className="text-[12px] text-muted">entradas no dia: {money(detail.entradas)}</div>
                   <ul className="mt-3 flex max-h-[190px] flex-col gap-2 overflow-auto pr-1">
                     {[...detail.items].sort((a, b) => b.amount - a.amount).map((t) => (
@@ -153,7 +153,7 @@ export function OutflowCalendar({ days, label, today, withTransfers, onToggleTra
                           <span className="block truncate text-ink-2">{t.description}</span>
                           <span className="text-muted">{t.internal ? 'Entre contas da empresa' : METHOD_NAME[t.method]}</span>
                         </span>
-                        <span className="tabular shrink-0 font-medium text-ink">{money(t.amount)}</span>
+                        <span className={clsx('tabular shrink-0 font-medium', t.direction === 'out' ? 'text-out-ink' : 'text-ink')}>{t.direction === 'out' ? '− ' : ''}{money(t.amount)}</span>
                       </li>
                     ))}
                   </ul>
@@ -163,7 +163,7 @@ export function OutflowCalendar({ days, label, today, withTransfers, onToggleTra
                   <div className="text-[12px] text-muted">Maior saída do período</div>
                   {peak ? (
                     <>
-                      <div className="tabular mt-0.5 text-[20px] font-semibold text-ink">{money(peak.saidas)}</div>
+                      <div className="tabular mt-0.5 text-[20px] font-semibold text-out-ink">{money(peak.saidas)}</div>
                       <div className="text-[12px] text-muted">{fmtDate(peak.date, "EEEE, dd/MM")}</div>
                     </>
                   ) : (

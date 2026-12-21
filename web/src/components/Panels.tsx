@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeftRight, Banknote, Building2, CalendarCheck, CheckCircle2, Clock, CreditCard, ExternalLink, Landmark, QrCode, Radio, Receipt, Repeat, ScanBarcode, Sparkles, Wallet, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Banknote, Building2, CalendarCheck, CheckCircle2, ClipboardList, Clock, CreditCard, ExternalLink, Landmark, QrCode, Radio, Receipt, Repeat, ScanBarcode, Sparkles, Wallet, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { fmtDate, METHOD_NAME, money, monthLabel, percent, SOURCE_COLOR, SOURCE_NAME } from '../lib/format';
 import type { Projection } from '../lib/metrics';
@@ -15,6 +15,7 @@ const SOURCE_ICON: Record<SourceId, ReactNode> = {
   inter: <Landmark size={16} />,
   sicoob: <Building2 size={16} />,
   cresol: <Building2 size={16} />,
+  contas: <ClipboardList size={16} />,
 };
 
 const METHOD_STYLE: Record<PaymentMethod, { color: string; icon: ReactNode }> = {
@@ -217,7 +218,7 @@ const STATE_META = {
 export function IntegrationsPanel({ sources }: { sources: SourceStatus[] }) {
   return (
     <Card title="Integrações" subtitle="Status de cada banco e meio de pagamento">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sources.map((s) => {
           const meta = STATE_META[s.state];
           const Icon = meta.icon;

@@ -70,6 +70,12 @@ export const config = {
   /** segredo das tarefas agendadas (Vercel Cron envia "Authorization: Bearer <CRON_SECRET>") */
   cronSecret: str('CRON_SECRET'),
 
+  /** Painel "Fluxo de caixa" (contas a pagar/receber): lido ao vivo pela API dele, com a senha de acesso */
+  fluxoCaixa: {
+    url: str('FLUXO_CAIXA_URL').replace(/\/$/, ''),
+    senha: str('FLUXO_CAIXA_SENHA'),
+  },
+
   sicoob: { clientId: str('SICOOB_CLIENT_ID') },
   cresol: { apiKey: str('CRESOL_API_KEY') },
 };

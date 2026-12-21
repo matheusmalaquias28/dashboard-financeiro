@@ -261,7 +261,7 @@ export function receivables(txs: Transaction[], p: Period): Transaction[] {
     .sort((a, b) => (a.status === b.status ? a.dueDate!.localeCompare(b.dueDate!) : a.status === 'overdue' ? -1 : 1));
 }
 
-export const ALL_SOURCES: SourceId[] = ['asaas', 'infinitepay', 'inter', 'sicoob', 'cresol'];
+export const ALL_SOURCES: SourceId[] = ['asaas', 'infinitepay', 'inter', 'sicoob', 'cresol', 'contas'];
 export const ALL_METHODS: PaymentMethod[] = ['pix', 'boleto', 'credit_card', 'debit_card', 'transfer', 'fee', 'other'];
 
 export interface WeekDay {

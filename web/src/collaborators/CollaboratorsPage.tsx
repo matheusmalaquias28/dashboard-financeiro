@@ -21,6 +21,13 @@ export interface Collaborator {
   variable: number;
   competence: string;
   updatedAt: string;
+  /** planilha de RH: "Ativo", "Aviso Prévio"… */
+  status?: string;
+  gender?: string;
+  /** DD/MM */
+  birthday?: string;
+  /** YYYY-MM-DD */
+  admissionDate?: string;
 }
 
 export interface CollaboratorPay {
@@ -32,6 +39,8 @@ export interface CollaboratorPay {
   variable: number;
   total: number;
   receivedAt: string;
+  /** fixo não informado: aparece como "—" e fica fora das médias */
+  fixedUnknown?: boolean;
 }
 
 interface WebhookLog {
@@ -52,7 +61,26 @@ export interface CollaboratorsState {
   configured: boolean;
 }
 
-type SortKey = 'name' | 'fixed' | 'variable' | 'total';
+type SortKey = 'name' | 'fixed' | 'variable' | 'total' | 'admission';
+
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const fmtIso = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** "3 anos e 6 meses", "10 meses", "< 1 mês" (calculado da admissão até hoje) */
+export function tenure(admission: string, today = todayIso()): string {
+  const [ay, am, ad] = admission.split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  let months = (ty - ay) * 12 + (tm - am) - (td < ad ? 1 : 0);
+  if (months < 1) return '< 1 mês';
+  const y = Math.floor(months / 12);
+  months %= 12;
+  const ys = y ? `${y} ${y === 1 ? 'ano' : 'anos'}` : '';
+  const ms = months ? `${months} ${months === 1 ? 'mês' : 'meses'}` : '';
+  return [ys, ms].filter(Boolean).join(' e ');
+}
+
+/** sem fixo informado e sem variável: não há valor para mostrar */
+const noValue = (p: CollaboratorPay) => !!p.fixedUnknown && p.variable === 0;
 
 const EXAMPLE = `{
   "competencia": "2026-10",
@@ -107,9 +135,12 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
     const list = visiblePay
       .filter((p) => p.competence === current)
       .map((p) => ({ ...p, person: byId.get(p.collaboratorId) }))
-      .filter((r) => !term || `${r.name} ${r.person?.role ?? ''} ${r.person?.department ?? ''}`.toLowerCase().includes(term));
+      .filter((r) => !term || `${r.name} ${r.person?.role ?? ''} ${r.person?.department ?? ''} ${r.person?.status ?? ''}`.toLowerCase().includes(term));
     list.sort((a, b) => {
-      const c = sort.key === 'name' ? a.name.localeCompare(b.name, 'pt-BR') : a[sort.key] - b[sort.key];
+      const c =
+        sort.key === 'name' ? a.name.localeCompare(b.name, 'pt-BR')
+        : sort.key === 'admission' ? (b.person?.admissionDate ?? '').localeCompare(a.person?.admissionDate ?? '')
+        : a[sort.key] - b[sort.key];
       return sort.desc ? -c : c;
     });
     return list;
@@ -118,7 +149,10 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
   const totals = useMemo(() => {
     const fixed = rows.reduce((a, r) => a + r.fixed, 0);
     const variable = rows.reduce((a, r) => a + r.variable, 0);
-    return { fixed, variable, total: fixed + variable, count: rows.length };
+    // médias só com quem tem valor informado (fixo "—" puxaria a média para baixo)
+    const priced = rows.filter((r) => !noValue(r));
+    const knownFixed = rows.filter((r) => !r.fixedUnknown);
+    return { fixed, variable, total: fixed + variable, count: rows.length, priced: priced.length, knownFixed: knownFixed.length, unknown: rows.length - knownFixed.length };
   }, [rows]);
 
   const prev = useMemo(() => {
@@ -150,7 +184,11 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
         totais: { colaboradores: totals.count, fixo: totals.fixed, variavel: totals.variable, folhaTotal: totals.total },
         competenciaAnterior: prev ? { competencia: monthLabel(prev.competence), folhaTotal: prev.total } : null,
         historicoMensal: history.map((h) => ({ mes: h.competence, fixo: h.fixo, variavel: h.variavel, total: h.fixo + h.variavel })),
-        colaboradores: rows.map((r) => ({ nome: r.name, cargo: r.person?.role, fixo: r.fixed, variavel: r.variable, total: r.total, ativo: r.person?.active !== false })),
+        colaboradores: rows.map((r) => ({
+          nome: r.name, cargo: r.person?.role, situacao: r.person?.status, genero: r.person?.gender, aniversario: r.person?.birthday,
+          admissao: r.person?.admissionDate, tempoDeCasa: r.person?.admissionDate ? tenure(r.person.admissionDate) : undefined,
+          fixo: r.fixedUnknown ? 'não informado' : r.fixed, variavel: r.variable, total: r.total, ativo: r.person?.active !== false,
+        })),
       },
     });
   }, [state, current, totals, prev, history, rows, onAgentContext]);
@@ -158,8 +196,14 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const fmt = (n: number) => n.toFixed(2).replace('.', ',');
-    const lines = rows.map((r) => [r.name, r.person?.role, r.person?.department, r.person?.email, r.competence, fmt(r.fixed), fmt(r.variable), fmt(r.total)].map(esc).join(';'));
-    const blob = new Blob(['﻿' + ['nome;cargo;setor;email;competencia;fixo;variavel;total', ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const lines = rows.map((r) =>
+      [
+        r.name, r.person?.status, r.person?.role, r.person?.department, r.person?.gender, r.person?.birthday,
+        r.person?.admissionDate ? fmtIso(r.person.admissionDate) : '', r.person?.admissionDate ? tenure(r.person.admissionDate) : '',
+        r.person?.email, r.competence, r.fixedUnknown ? '' : fmt(r.fixed), fmt(r.variable), noValue(r) ? '' : fmt(r.total),
+      ].map(esc).join(';'),
+    );
+    const blob = new Blob(['﻿' + ['nome;situacao;cargo;setor;genero;aniversario;admissao;tempo_de_casa;email;competencia;fixo;variavel;total', ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `colaboradores-${current ?? 'sem-dados'}.csv`;
@@ -235,7 +279,13 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
             </section>
 
             <Tile icon={<Users size={17} />} color="var(--series-4)" label="Colaboradores" value={String(totals.count)} hint={`${state.collaborators.filter((c) => c.active).length} ativos no cadastro`} />
-            <Tile icon={<Wallet size={17} />} color="var(--series-3)" label="Média por colaborador" value={money(totals.count ? totals.total / totals.count : 0)} hint={`fixo médio ${money(totals.count ? totals.fixed / totals.count : 0)}`} />
+            <Tile
+              icon={<Wallet size={17} />}
+              color="var(--series-3)"
+              label="Média por colaborador"
+              value={money(totals.priced ? totals.total / totals.priced : 0)}
+              hint={`fixo médio ${money(totals.knownFixed ? totals.fixed / totals.knownFixed : 0)}${totals.unknown ? ` · ${totals.unknown} sem fixo informado` : ''}`}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -288,7 +338,7 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
 
           <Card
             title="Colaboradores"
-            subtitle={`${rows.length} na competência ${current ? monthLabel(current) : '—'} · atualizado pela outra plataforma via webhook`}
+            subtitle={`${rows.length} na competência ${current ? monthLabel(current) : '—'} · cadastro da planilha de RH + remuneração via webhook`}
             action={
               <button type="button" onClick={exportCsv} disabled={!rows.length} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold text-ink-2 hover:text-ink disabled:opacity-40">
                 <Download size={15} /> CSV
@@ -305,10 +355,12 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
               />
             </label>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-[13px]">
+              <table className="w-full min-w-[980px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[12px] text-muted">
                     <th className="py-2.5 pr-3 font-semibold"><SortBtn k="name">Colaborador</SortBtn></th>
+                    <th className="py-2.5 pr-3 font-semibold"><SortBtn k="admission">Na empresa</SortBtn></th>
+                    <th className="py-2.5 pr-3 font-semibold">Aniversário</th>
                     <th className="py-2.5 pr-3 text-right font-semibold"><SortBtn k="fixed" right>Fixo</SortBtn></th>
                     <th className="py-2.5 pr-3 text-right font-semibold"><SortBtn k="variable" right>Variável</SortBtn></th>
                     <th className="py-2.5 pr-3 text-right font-semibold"><SortBtn k="total" right>Total</SortBtn></th>
@@ -327,14 +379,26 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
                             <span className="block truncate font-semibold text-ink">
                               {r.name}
                               {r.person?.active === false && <span className="ml-2 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-muted">inativo</span>}
+                              {r.person?.active !== false && r.person?.status && r.person.status !== 'Ativo' && (
+                                <span className="ml-2 rounded-full bg-[color-mix(in_oklab,var(--warning)_20%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-ink">{r.person.status}</span>
+                              )}
                             </span>
-                            <span className="block truncate text-[12px] text-muted">{[r.person?.role, r.person?.department].filter(Boolean).join(' · ') || '—'}</span>
+                            <span className="block truncate text-[12px] text-muted">{[r.person?.role, r.person?.department, r.person?.gender].filter(Boolean).join(' · ') || '—'}</span>
                           </span>
                         </div>
                       </td>
-                      <td className="tabular py-3 pr-3 text-right text-ink-2">{money(r.fixed)}</td>
+                      <td className="py-3 pr-3">
+                        {r.person?.admissionDate ? (
+                          <>
+                            <span className="block text-ink-2">{tenure(r.person.admissionDate)}</span>
+                            <span className="tabular block text-[12px] text-muted">desde {fmtIso(r.person.admissionDate)}</span>
+                          </>
+                        ) : <span className="text-muted">—</span>}
+                      </td>
+                      <td className="tabular py-3 pr-3 text-ink-2">{r.person?.birthday ?? <span className="text-muted">—</span>}</td>
+                      <td className="tabular py-3 pr-3 text-right text-ink-2" title={r.fixedUnknown ? 'Fixo não informado' : undefined}>{r.fixedUnknown ? <span className="text-muted">—</span> : money(r.fixed)}</td>
                       <td className="tabular py-3 pr-3 text-right text-ink-2">{money(r.variable)}</td>
-                      <td className="tabular py-3 pr-3 text-right font-bold text-ink">{money(r.total)}</td>
+                      <td className="tabular py-3 pr-3 text-right font-bold text-ink">{noValue(r) ? <span className="font-normal text-muted">—</span> : money(r.total)}</td>
                       <td className="py-3 pl-3" title={`Variável: ${percent(r.total ? r.variable / r.total : 0)}`}>
                         <SegmentBar total={r.total} rows={[{ key: 'f', label: 'Fixo', value: r.fixed, color: 'var(--series-1)' }, { key: 'v', label: 'Variável', value: r.variable, color: 'var(--series-in)' }]} />
                       </td>
@@ -342,7 +406,7 @@ export function CollaboratorsPage({ shell, onUnauthorized, onAgentContext }: { s
                   ))}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-10 text-center text-muted">
+                      <td colSpan={7} className="py-10 text-center text-muted">
                         {state.pay.length ? 'Ninguém com esses filtros.' : 'Aguardando o primeiro envio da outra plataforma.'}
                       </td>
                     </tr>

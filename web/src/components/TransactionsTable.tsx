@@ -69,7 +69,7 @@ export function TransactionsTable({ txs, period, label }: { txs: Transaction[]; 
   return (
     <Card
       title="Movimentações"
-      subtitle={`${label} · ${rows.length} lançamentos · entradas ${money(totalIn)} · saídas ${money(totalOut)}`}
+      subtitle={<>{label} · {rows.length} lançamentos · entradas {money(totalIn)} · saídas <span className="text-out-ink">{money(totalOut)}</span></>}
       action={
         <button type="button" onClick={exportCsv} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink-2 hover:bg-surface-2">
           <Download size={15} /> <span className="hidden sm:inline">CSV</span>
@@ -121,7 +121,7 @@ export function TransactionsTable({ txs, period, label }: { txs: Transaction[]; 
                 <td className="whitespace-nowrap py-2 pr-3 text-ink-2"><span className="inline-flex items-center gap-1.5"><Swatch color={SOURCE_COLOR[t.source]} />{SOURCE_NAME[t.source]}</span></td>
                 <td className="whitespace-nowrap py-2 pr-3 text-ink-2">{METHOD_NAME[t.method]}</td>
                 <td className="py-2 pr-3"><StatusBadge status={t.status} /></td>
-                <td className={clsx('tabular whitespace-nowrap py-2 text-right font-medium', t.direction === 'out' ? 'text-critical-ink' : 'text-ink')}>
+                <td className={clsx('tabular whitespace-nowrap py-2 text-right font-medium', t.direction === 'out' ? 'text-out-ink' : 'text-ink')}>
                   {t.direction === 'out' ? '− ' : ''}
                   {money(t.amount)}
                 </td>

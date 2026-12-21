@@ -1,4 +1,4 @@
-export type SourceId = 'asaas' | 'infinitepay' | 'inter' | 'sicoob' | 'cresol';
+export type SourceId = 'asaas' | 'infinitepay' | 'inter' | 'sicoob' | 'cresol' | 'contas';
 
 export type Direction = 'in' | 'out';
 

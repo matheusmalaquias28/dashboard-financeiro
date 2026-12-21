@@ -1,5 +1,5 @@
 // Espelho de server/src/types.ts
-export type SourceId = 'asaas' | 'infinitepay' | 'inter' | 'sicoob' | 'cresol';
+export type SourceId = 'asaas' | 'infinitepay' | 'inter' | 'sicoob' | 'cresol' | 'contas';
 export type Direction = 'in' | 'out';
 export type TxStatus = 'received' | 'confirmed' | 'pending' | 'overdue' | 'refunded';
 export type PaymentMethod = 'pix' | 'boleto' | 'credit_card' | 'debit_card' | 'transfer' | 'fee' | 'other';

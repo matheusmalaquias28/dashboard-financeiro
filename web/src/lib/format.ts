@@ -28,6 +28,7 @@ export const SOURCE_COLOR: Record<SourceId, string> = {
   inter: 'var(--series-3)',
   sicoob: 'var(--series-4)',
   cresol: 'var(--series-5)',
+  contas: 'var(--series-6)',
 };
 
 export const SOURCE_NAME: Record<SourceId, string> = {
@@ -36,6 +37,7 @@ export const SOURCE_NAME: Record<SourceId, string> = {
   inter: 'Inter',
   sicoob: 'Sicoob',
   cresol: 'Cresol',
+  contas: 'Contas',
 };
 
 export const METHOD_NAME: Record<PaymentMethod, string> = {

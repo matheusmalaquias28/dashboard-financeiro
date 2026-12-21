@@ -23,7 +23,7 @@ function Delta({ current, previous, upIsGood = true, label }: { current: number;
   );
 }
 
-function Tile({ icon, color, label, value, children, badge }: { icon: ReactNode; color: string; label: string; value: ReactNode; children?: ReactNode; badge?: ReactNode }) {
+function Tile({ icon, color, label, value, valueClassName, children, badge }: { icon: ReactNode; color: string; label: string; value: ReactNode; valueClassName?: string; children?: ReactNode; badge?: ReactNode }) {
   return (
     <section className="card flex min-w-0 flex-col gap-3 p-5">
       <div className="flex items-center justify-between gap-2">
@@ -32,7 +32,7 @@ function Tile({ icon, color, label, value, children, badge }: { icon: ReactNode;
       </div>
       <div>
         <div className="text-[13px] font-medium text-muted">{label}</div>
-        <div className="mt-1 truncate text-[26px] font-extrabold leading-tight tracking-tight text-ink">{value}</div>
+        <div className={clsx('mt-1 truncate text-[26px] font-extrabold leading-tight tracking-tight', valueClassName ?? 'text-ink')}>{value}</div>
       </div>
       {children && <div className="flex flex-col gap-1 text-[12px] text-muted">{children}</div>}
     </section>
@@ -163,7 +163,7 @@ export function KpiSection({ kpis, label, week, projection, asaas, banks, ipToda
         {lastSale?.createdAt && <span>Última: {money(lastSale.amount)} às {new Date(lastSale.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>}
       </Tile>
 
-      <Tile icon={<Receipt size={17} />} color="var(--series-3)" label="Despesas no período" value={money(kpis.outflow)}>
+      <Tile icon={<Receipt size={17} />} color="var(--series-out)" label="Despesas no período" value={money(kpis.outflow)} valueClassName="text-out-ink">
         <Delta current={kpis.outflow} previous={kpis.outflowCompare} upIsGood={false} label={kpis.compareLabel} />
         <span>{kpis.outflowDays} dias com despesa{transfers > 0 && <> · {moneyCompact(transfers)} entre contas</>}</span>
       </Tile>

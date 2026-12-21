@@ -26,6 +26,13 @@ export interface Collaborator {
   competence: string;
   updatedAt: string;
   source?: string;
+  /** situação na origem: "Ativo", "Aviso Prévio"… */
+  status?: string;
+  gender?: string;
+  /** DD/MM */
+  birthday?: string;
+  /** YYYY-MM-DD */
+  admissionDate?: string;
 }
 
 export interface CollaboratorPay {
@@ -38,6 +45,8 @@ export interface CollaboratorPay {
   variable: number;
   total: number;
   receivedAt: string;
+  /** fixo não informado na origem (aparece como "—") */
+  fixedUnknown?: boolean;
 }
 
 export interface WebhookLog {
@@ -79,7 +88,33 @@ const FIELDS = {
   email: ['email', 'e_mail', 'mail'],
   department: ['departamento', 'setor', 'area', 'time', 'department', 'team'],
   active: ['ativo', 'active', 'status', 'situacao'],
+  status: ['status', 'situacao', 'situation'],
+  gender: ['genero', 'gender', 'sexo'],
+  admission: ['entrada', 'admissao', 'data_admissao', 'admission', 'admission_date', 'hire_date', 'hired_at', 'data_entrada'],
+  birthday: ['aniversario', 'data_nascimento', 'nascimento', 'birthday', 'birth_date', 'birthdate', 'date_of_birth'],
 };
+
+/** "12/06/2023", "2023-06-12" → "2023-06-12" */
+export function parseDate(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return null;
+}
+
+/** aniversário: "23/01", "23/01/1995" ou "1995-01-23" → "23/01" */
+export function parseBirthday(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const iso = parseDate(v);
+  if (iso) return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const m = /^(\d{1,2})[/.-](\d{1,2})$/.exec(v.trim());
+  return m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}` : null;
+}
+
+const text = (v: unknown, max: number) => (v != null && String(v).trim() ? String(v).trim().slice(0, max) : undefined);
 
 /** "R$ 1.234,56" → 1234.56 · "1234.56" → 1234.56 · 1234.56 → 1234.56 */
 export function parseMoney(v: unknown): number | null {
@@ -177,6 +212,10 @@ export function parseItem(raw: unknown, fallbackCompetence: string, now: string,
     email: email != null ? String(email).slice(0, 120) : undefined,
     department: pick(flat, FIELDS.department) != null ? String(pick(flat, FIELDS.department)).slice(0, 80) : undefined,
     active: parseActive(pick(flat, FIELDS.active)),
+    status: text(pick(flat, FIELDS.status), 40),
+    gender: text(pick(flat, FIELDS.gender), 30),
+    admissionDate: parseDate(pick(flat, FIELDS.admission)) ?? undefined,
+    birthday: parseBirthday(pick(flat, FIELDS.birthday)) ?? undefined,
     fixed,
     variable,
     competence,
@@ -284,6 +323,61 @@ collaboratorsWebhook.post('/', (req, res) => {
   void receive(req, res);
 });
 
+// ---------------------------------------------------------------- mesma pessoa em dois cadastros
+
+const STOPWORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+const nameTokens = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t && !STOPWORDS.has(t));
+
+/**
+ * Mesma pessoa com o nome escrito de formas diferentes: mesmo primeiro nome e todas as partes do nome
+ * mais curto presentes no mais longo ("Ana Souza" = "Ana de Souza Lima").
+ * Exige pelo menos nome e sobrenome, para "Ana" não casar com qualquer Ana.
+ */
+export function sameName(a: string, b: string): boolean {
+  const ta = nameTokens(a);
+  const tb = nameTokens(b);
+  if (!ta.length || !tb.length || ta[0] !== tb[0]) return false;
+  const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  if (short.length < 2) return ta.join(' ') === tb.join(' ');
+  const set = new Set(long);
+  return short.every((t) => set.has(t));
+}
+
+/**
+ * A mesma pessoa pode estar em dois cadastros: um que veio pelo webhook (id da plataforma) e outro
+ * lançado à parte (ex.: id "nome:..." de quem a plataforma ainda não enviava). Na tela fica um só:
+ *  - vale o cadastro do webhook (nome, cargo, fixo, variável); o outro só completa o que faltar;
+ *  - a remuneração do cadastro descartado passa para o que ficou, nas competências que ele não tem.
+ */
+export function mergeDuplicates(list: Collaborator[], history: CollaboratorPay[]): { collaborators: Collaborator[]; pay: CollaboratorPay[] } {
+  // o webhook tem prioridade: entra primeiro e absorve os demais
+  const ordered = [...list].sort((a, b) => Number(a.source === 'planilha') - Number(b.source === 'planilha'));
+  const kept: Collaborator[] = [];
+  const alias = new Map<string, string>();
+  for (const c of ordered) {
+    const i = kept.findIndex((k) => sameName(k.name, c.name));
+    if (i < 0) {
+      kept.push(c);
+      continue;
+    }
+    const k = kept[i];
+    kept[i] = { ...Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)), ...Object.fromEntries(Object.entries(k).filter(([, v]) => v !== undefined)) } as Collaborator;
+    alias.set(c.id, k.id);
+  }
+  const pay: CollaboratorPay[] = [];
+  const seen = new Set<string>();
+  // registros do próprio cadastro primeiro, depois os herdados (só onde faltar a competência)
+  for (const p of [...history].sort((a, b) => Number(alias.has(a.collaboratorId)) - Number(alias.has(b.collaboratorId)))) {
+    const id = alias.get(p.collaboratorId) ?? p.collaboratorId;
+    const key = `${id}:${p.competence}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pay.push(id === p.collaboratorId ? p : { ...p, id: key, collaboratorId: id });
+  }
+  return { collaborators: kept, pay };
+}
+
 // ---------------------------------------------------------------- API do painel (administrador)
 
 export const collaboratorsApi = Router();
@@ -297,9 +391,10 @@ collaboratorsApi.get('/', async (req, res) => {
       scopedStore<WebhookLog>('webhook-log', req.accessToken).all(),
     ]);
     const recent = logs.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, 15);
+    const merged = mergeDuplicates(list, history);
     res.json({
-      collaborators: list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
-      pay: history,
+      collaborators: merged.collaborators.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      pay: merged.pay,
       logs: recent,
       webhookUrl: config.collaborators.webhookSecret ? config.publicUrl + collaboratorsWebhookPath() : null,
       configured: !!config.collaborators.webhookSecret,

@@ -117,7 +117,7 @@ export function MonthlyFlowChart({ data, period, onSelect }: { data: MonthlyPoin
       table={
         <DataTable
           head={['Mês', 'Entradas', 'Saídas', 'Resultado']}
-          rows={data.map((d) => [monthLabel(d.ym), money(d.entradas), money(d.saidas), money(d.saldo)])}
+          rows={data.map((d) => [monthLabel(d.ym), money(d.entradas), <span className="text-out-ink">{money(d.saidas)}</span>, <span className={d.saldo < 0 ? 'text-out-ink' : undefined}>{money(d.saldo)}</span>])}
         />
       }
     >
